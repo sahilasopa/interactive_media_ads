@@ -1,0 +1,113 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ / Android Studio / Fleet
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# VS Code (local user settings; keep .vscode/ if you share launch.json)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Cursor — local IDE cache
+.cursor/
+# Ignore team/untracked Cursor ignore file (remove this line if you want `.cursorignore` committed)
+.cursorignore
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+flutter_export_environment.sh
+.flutter-plugins
+.flutter-plugins-dependencies
+**/doc/api/
+*.dart.js
+*.info.json
+
+# Keep pubspec.lock ignored for a publishable package (remove this line if you version-lock the example app)
+pubspec.lock
+
+# Coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Android
+**/android/**/gradle-wrapper.jar
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.java
+**/android/**/generated/**
+**/android/**/intermediates/
+**/android/**/outputs/
+**/android/**/tmp/
+**/android/.cxx/
+**/android/app/debug/
+**/android/app/release/
+
+# iOS / macOS
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.moved-aside
+**/ios/**/*.pbxuser
+**/ios/**/*.perspectivev3
+**/ios/**/*sync/
+**/ios/**/.sconsign.dblite
+**/ios/**/.tags*
+**/ios/**/.vagrant/
+**/ios/**/DerivedData/
+**/ios/**/Icon?
+**/ios/**/Pods/
+**/ios/**/.symlinks/
+**/ios/**/profile
+**/ios/**/xcuserdata/
+**/ios/.generated/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/macos/Flutter/ephemeral/
+**/macos/Flutter/GeneratedPluginRegistrant.swift
+
+# Linux / Windows / Web (if present)
+**/linux/flutter/ephemeral/
+**/windows/flutter/ephemeral/
+**/web/flutter_service_worker.js
+
+# Pigeon / generated (regenerated on build; uncomment if you always regen)
+# lib/**/*.g.dart
+
+# Test / golden failures
+**/failures/*.png
