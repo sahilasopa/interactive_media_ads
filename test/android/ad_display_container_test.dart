@@ -679,6 +679,92 @@ void main() {
       verify(mockVideoView.setVideoUri(videoUrl));
     });
 
+    // Regression test for the teardown race that was the most frequently
+    // reported crash in apps using this plugin: the IMA SDK drives a
+    // `MediaPlayer` after the `VideoView` behind it has been replaced, Android
+    // has already released the player, and every call on it then throws
+    // `IllegalStateException` - which reached apps as an uncaught
+    // `PlatformException`.
+    test('a released MediaPlayer does not surface IllegalStateException',
+        () async {
+      late final Future<void> Function(ima.VideoView, ima.MediaPlayer)
+      onPreparedCallback;
+
+      late final void Function(
+        ima.VideoAdPlayer,
+        ima.AdMediaInfo,
+        ima.AdPodInfo,
+      )
+      loadAdCallback;
+
+      late final void Function(ima.VideoAdPlayer, ima.AdMediaInfo)
+      playAdCallback;
+
+      final InteractiveMediaAdsProxy imaProxy = InteractiveMediaAdsProxy(
+        newFrameLayout: () => MockFrameLayout(),
+        newVideoView: ({
+          dynamic onError,
+          Future<void> Function(ima.VideoView, ima.MediaPlayer)? onPrepared,
+          dynamic onCompletion,
+        }) {
+          onPreparedCallback = onPrepared!;
+          return MockVideoView();
+        },
+        createAdDisplayContainerImaSdkFactory: (_, __) async {
+          return MockAdDisplayContainer();
+        },
+        newVideoAdPlayer: ({
+          required dynamic addCallback,
+          required void Function(
+            ima.VideoAdPlayer,
+            ima.AdMediaInfo,
+            ima.AdPodInfo,
+          )
+          loadAd,
+          required dynamic pauseAd,
+          required void Function(ima.VideoAdPlayer, ima.AdMediaInfo) playAd,
+          required dynamic release,
+          required dynamic removeCallback,
+          required dynamic stopAd,
+        }) {
+          loadAdCallback = loadAd;
+          playAdCallback = playAd;
+          return MockVideoAdPlayer();
+        },
+      );
+
+      AndroidAdDisplayContainer(
+        AndroidAdDisplayContainerCreationParams(
+          onContainerAdded: (_) {},
+          imaProxy: imaProxy,
+        ),
+      );
+
+      final ima.AdMediaInfo mockAdMediaInfo = MockAdMediaInfo();
+      loadAdCallback(MockVideoAdPlayer(), mockAdMediaInfo, MockAdPodInfo());
+
+      final MockMediaPlayer mockMediaPlayer = MockMediaPlayer();
+      when(mockMediaPlayer.getDuration()).thenAnswer((_) async => 100);
+      when(mockMediaPlayer.start()).thenAnswer(
+        (_) async =>
+            throw PlatformException(code: 'IllegalStateException'),
+      );
+
+      // Registering the player starts it, which is the first place the released
+      // player throws.
+      await expectLater(
+        onPreparedCallback(MockVideoView(), mockMediaPlayer),
+        completes,
+      );
+
+      // ...and the SDK asking to play it again is the second.
+      playAdCallback(MockVideoAdPlayer(), mockAdMediaInfo);
+
+      // Lets the unawaited start() inside playAd settle. An unguarded rejection
+      // reaches the zone as an unhandled asynchronous error and fails the test.
+      await Future<void>.delayed(Duration.zero);
+    });
+
     test('stop ad creates and sets a new VideoView', () async {
       late final void Function(ima.VideoAdPlayer, ima.AdMediaInfo)
       stopAdCallback;

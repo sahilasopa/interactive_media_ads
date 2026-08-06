@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 
@@ -142,6 +143,43 @@ base class AndroidAdDisplayContainer extends PlatformAdDisplayContainer {
     return _AdPlayer(this);
   }
 
+  // Runs a `MediaPlayer` call that is only meaningful while `player` is still
+  // the player this container is showing.
+  //
+  // The IMA SDK drives playback asynchronously, so `playAd`, `pauseAd` and
+  // `onPrepared` can each reach Android after `_resetStateForNextAd` has
+  // swapped the `VideoView` out from under them - the ad break ended, the ad
+  // failed, the viewer left the screen, or the app was backgrounded. Android
+  // releases the old `MediaPlayer` along with that `VideoView`, and every
+  // method on a released player throws `IllegalStateException`, which arrives
+  // in Dart as an uncaught `PlatformException`.
+  //
+  // The ad these calls belonged to is already gone by then, so there is nothing
+  // to recover and nothing to report. Errors other than the teardown race are
+  // left alone.
+  static Future<void> _guardPlayerCall(
+    AndroidAdDisplayContainer container,
+    ima.MediaPlayer player,
+    Future<void> Function() call,
+  ) async {
+    // Bail out before touching the platform at all when the player has already
+    // been replaced; this catches the common case without an exception.
+    if (!identical(container._mediaPlayer, player)) {
+      return;
+    }
+    try {
+      await call();
+    } on PlatformException catch (error) {
+      final bool playerWasTornDown =
+          error.code == 'IllegalStateException' ||
+          (error.message?.contains('IllegalStateException') ?? false);
+      if (playerWasTornDown) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
   // Clears the current `MediaPlayer` and resets any saved position of an ad.
   // This should be used when current ad that is loaded in the `VideoView` is
   // complete, failed to load/play, or has been stopped.
@@ -252,15 +290,17 @@ base class AndroidAdDisplayContainer extends PlatformAdDisplayContainer {
         final AndroidAdDisplayContainer? container = weakThis.target;
         if (container != null) {
           container._mediaPlayer = player;
-          container._adDuration = await player.getDuration();
-          if (container._savedAdPosition > 0) {
-            await player.seekTo(container._savedAdPosition);
-          }
+          await _guardPlayerCall(container, player, () async {
+            container._adDuration = await player.getDuration();
+            if (container._savedAdPosition > 0) {
+              await player.seekTo(container._savedAdPosition);
+            }
 
-          if (container._startPlayerWhenVideoIsPrepared) {
-            await player.start();
-            container._startAdProgressTracking();
-          }
+            if (container._startPlayerWhenVideoIsPrepared) {
+              await player.start();
+              container._startAdProgressTracking();
+            }
+          });
         }
       },
       onError: (_, __, ___, ____) {
@@ -305,15 +345,17 @@ base class AndroidAdDisplayContainer extends PlatformAdDisplayContainer {
           // Setting this to false ensures the ad doesn't start playing if an
           // app is returned to the foreground.
           container._startPlayerWhenVideoIsPrepared = false;
-          await player.pause();
-          container._savedAdPosition =
-              await container._videoView.getCurrentPosition();
-          container._stopAdProgressTracking();
-          await Future.wait(<Future<void>>[
-            for (final ima.VideoAdPlayerCallback callback
-                in container.videoAdPlayerCallbacks)
-              callback.onPause(container._loadedAdMediaInfoQueue.first),
-          ]);
+          await _guardPlayerCall(container, player, () async {
+            await player.pause();
+            container._savedAdPosition =
+                await container._videoView.getCurrentPosition();
+            container._stopAdProgressTracking();
+            await Future.wait(<Future<void>>[
+              for (final ima.VideoAdPlayerCallback callback
+                  in container.videoAdPlayerCallbacks)
+                callback.onPause(container._loadedAdMediaInfoQueue.first),
+            ]);
+          });
         }
       },
       playAd: (_, ima.AdMediaInfo adMediaInfo) {
@@ -325,9 +367,12 @@ base class AndroidAdDisplayContainer extends PlatformAdDisplayContainer {
             ima.AudioManagerAudioFocus.gain,
           );
 
-          if (container._mediaPlayer != null) {
-            container._mediaPlayer!.start().then(
-              (_) => container._startAdProgressTracking(),
+          if (container._mediaPlayer case final ima.MediaPlayer player) {
+            unawaited(
+              _guardPlayerCall(container, player, () async {
+                await player.start();
+                container._startAdProgressTracking();
+              }),
             );
           }
           container._startPlayerWhenVideoIsPrepared = true;
